@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SECTOR // ACQUIRE</title>
+  <style>
+    :root {
+      --bg: #080a08;
+      --panel: #101410;
+      --border: #243024;
+      --player: #ffb800;   /* Tactical Amber */
+      --enemy: #ff3b30;    /* Hostile Crimson */
+      --neutral: #6c7a6c;  /* Concrete Slate */
+      --text: #f0f4ec;
+      --muted: #849480;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: max-width 0.25s ease;
+    }
+
+    .app.mobile-mode {
+      max-width: 400px;
+    }
+
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .brand {
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      font-size: 0.9rem;
+      color: var(--player);
+    }
+
+    .stats {
+      display: flex;
+      gap: 14px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .stats strong { color: var(--text); }
+    .stats .c-p { color: var(--player); }
+    .stats .c-e { color: var(--enemy); }
+
+    .controls {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: #171d17;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:hover {
+      color: var(--text);
+      border-color: #3d523d;
+    }
+
+    .btn.active {
+      background: rgba(255, 184, 0, 0.15);
+      color: var(--player);
+      border-color: var(--player);
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: radial-gradient(circle at center, #111711 0%, #050705 100%);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .app.mobile-mode .stage-wrap {
+      aspect-ratio: 3 / 4;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 8, 6, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      z-index: 10;
+    }
+
+    .overlay.show { display: flex; }
+
+    .overlay h2 {
+      font-size: 1.8rem;
+      letter-spacing: 0.14em;
+      margin-bottom: 8px;
+    }
+
+    .overlay.win h2 { color: var(--player); }
+    .overlay.lose h2 { color: var(--enemy); }
+
+    .overlay p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 18px;
+    }
+
+    .overlay .action-btn {
+      background: var(--player);
+      color: #0b0d0a;
+      border: none;
+      border-radius: 4px;
+      padding: 10px 24px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+    }
+
+    .overlay.lose .action-btn {
+      background: var(--enemy);
+      color: #fff;
+    }
+
+    .hint {
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      color: var(--muted);
+      padding: 0 4px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .footer a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .footer a:hover {
+      color: var(--player);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app" id="app">
+    <div class="hud">
+      <div class="brand">SECTOR // ACQUIRE</div>
+      <div class="stats">
+        <div>OP <strong id="lvlText">01/04</strong></div>
+        <div class="c-p">AMBER <strong id="playerUnits">0</strong></div>
+        <div class="c-e">HOSTILE <strong id="enemyUnits">0</strong></div>
+      </div>
+      <div class="controls">
+        <button class="btn active" id="viewLaptop">LAPTOP</button>
+        <button class="btn" id="viewMobile">MOBILE</button>
+        <button class="btn" id="pauseBtn">PAUSE</button>
+        <button class="btn" id="restartBtn">RESET</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap" id="stageWrap">
+      <canvas id="game"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="ovTitle">SECTOR SECURED</h2>
+        <p id="ovSub">Hostile command neutralized.</p>
+        <button class="action-btn" id="ovBtn">NEXT OP</button>
+      </div>
+    </div>
+
+    <div class="hint">Drag from an <strong>amber tower</strong> to deploy 50% strike force (or tap source &rarr; target).</div>
+
+    <div class="footer">
+      <span>made by <a href="https://github.com/reyansha062" target="_blank" rel="noopener">reyansha062</a></span>
+      <a href="https://mail.google.com/mail/?view=cm&to=reyansha062@gmail.com" target="_blank" rel="noopener">reyansha062@gmail.com</a>
+    </div>
+  </div>
+
+  <script>
+    const app = document.getElementById("app");
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const stageWrap = document.getElementById("stageWrap");
+    const overlay = document.getElementById("overlay");
+    const ovTitle = document.getElementById("ovTitle");
+    const ovSub = document.getElementById("ovSub");
+    const ovBtn = document.getElementById("ovBtn");
+    const lvlText = document.getElementById("lvlText");
+    const playerUnitsEl = document.getElementById("playerUnits");
+    const enemyUnitsEl = document.getElementById("enemyUnits");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    const COLORS = {
+      player: { main: "#ffb800", glow: "rgba(255, 184, 0, 0.35)", core: "#ffe28a" },
+      enemy: { main: "#ff3b30", glow: "rgba(255, 59, 48, 0.35)", core: "#ff9b94" },
+      neutral: { main: "#6c7a6c", glow: "rgba(108, 122, 108, 0.2)", core: "#a4b3a4" }
+    };
+
+    // 4 escalating operations with normalized coordinates (0..1)
+    const LEVELS = [
+      [
+        { x: 0.18, y: 0.50, owner: "player", units: 22, max: 60, rate: 1.5, r: 34 },
+        { x: 0.50, y: 0.28, owner: "neutral", units: 10, max: 50, rate: 1.1, r: 28 },
+        { x: 0.50, y: 0.72, owner: "neutral", units: 10, max: 50, rate: 1.1, r: 28 },
+        { x: 0.82, y: 0.50, owner: "enemy", units: 18, max: 60, rate: 1.25, r: 34 }
+      ],
+      [
+        { x: 0.16, y: 0.25, owner: "player", units: 20, max: 60, rate: 1.35, r: 31 },
+        { x: 0.16, y: 0.75, owner: "player", units: 20, max: 60, rate: 1.35, r: 31 },
+        { x: 0.50, y: 0.50, owner: "neutral", units: 20, max: 80, rate: 1.75, r: 38 },
+        { x: 0.50, y: 0.20, owner: "neutral", units: 8, max: 45, rate: 1.0, r: 26 },
+        { x: 0.50, y: 0.80, owner: "neutral", units: 8, max: 45, rate: 1.0, r: 26 },
+        { x: 0.84, y: 0.50, owner: "enemy", units: 28, max: 70, rate: 1.45, r: 35 }
+      ],
+      [
+        { x: 0.16, y: 0.50, owner: "player", units: 24, max: 65, rate: 1.45, r: 33 },
+        { x: 0.36, y: 0.24, owner: "neutral", units: 12, max: 55, rate: 1.2, r: 29 },
+        { x: 0.36, y: 0.76, owner: "neutral", units: 12, max: 55, rate: 1.2, r: 29 },
+        { x: 0.64, y: 0.24, owner: "neutral", units: 12, max: 55, rate: 1.2, r: 29 },
+        { x: 0.64, y: 0.76, owner: "neutral", units: 12, max: 55, rate: 1.2, r: 29 },
+        { x: 0.84, y: 0.28, owner: "enemy", units: 18, max: 60, rate: 1.35, r: 31 },
+        { x: 0.84, y: 0.72, owner: "enemy", units: 18, max: 60, rate: 1.35, r: 31 }
+      ],
+      [
+        { x: 0.14, y: 0.50, owner: "player", units: 26, max: 75, rate: 1.5, r: 34 },
+        { x: 0.32, y: 0.22, owner: "neutral", units: 10, max: 50, rate: 1.15, r: 27 },
+        { x: 0.32, y: 0.78, owner: "neutral", units: 10, max: 50, rate: 1.15, r: 27 },
+        { x: 0.50, y: 0.50, owner: "enemy", units: 26, max: 85, rate: 1.65, r: 38 },
+        { x: 0.68, y: 0.22, owner: "neutral", units: 14, max: 50, rate: 1.2, r: 27 },
+        { x: 0.68, y: 0.78, owner: "neutral", units: 14, max: 50, rate: 1.2, r: 27 },
+        { x: 0.86, y: 0.26, owner: "enemy", units: 20, max: 60, rate: 1.35, r: 31 },
+        { x: 0.86, y: 0.74, owner: "enemy", units: 20, max: 60, rate: 1.35, r: 31 }
+      ]
+    ];
+
+    let levelIdx = 0;
+    let towers = [];
+    let pulses = [];
+    let particles = [];
+    let rings = [];
+    let paused = false;
+    let gameOver = false;
+    let selectedTower = null;
+    let dragPos = null;
+    let isDragging = false;
+    let aiTimer = 0;
+    let radarAngle = 0;
+    let corePulse = 0;
+    let shakeTime = 0;
+    let lastTime = 0;
+    let W = 800;
+    let H = 500;
+
+    // Resize canvas cleanly to match container with HiDPI support
+    function resize() {
+      const rect = stageWrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = Math.max(120, rect.width);
+      H = Math.max(120, rect.height);
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function loadLevel(idx) {
+      levelIdx = idx;
+      towers = LEVELS[idx].map((t, id) => ({
+        ...t,
+        id,
+        rot: (id * 0.7) % (Math.PI * 2)
+      }));
+      pulses = [];
+      particles = [];
+      rings = [];
+      selectedTower = null;
+      dragPos = null;
+      isDragging = false;
+      paused = false;
+      gameOver = false;
+      aiTimer = 1.4;
+      shakeTime = 0;
+      pauseBtn.textContent = "PAUSE";
+      pauseBtn.classList.remove("active");
+      overlay.classList.remove("show", "win", "lose");
+      lvlText.textContent = `0${levelIdx + 1}/0${LEVELS.length}`;
+      resize();
+    }
+
+    function getTowerScreenPos(t) {
+      return { x: t.x * W, y: t.y * H };
+    }
+
+    function getTowerAt(px, py) {
+      for (const t of towers) {
+        const pos = getTowerScreenPos(t);
+        if (Math.hypot(px - pos.x, py - pos.y) <= t.r + 14) return t;
+      }
+      return null;
+    }
+
+    // Particle burst, shockwave ring, and subtle screen shake on tower capture
+    function burst(nx, ny, color, count = 20) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 45 + Math.random() * 150;
+        particles.push({
+          x: nx * W,
+          y: ny * H,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: 0.45 + Math.random() * 0.35,
+          color
+        });
+      }
+      rings.push({ x: nx, y: ny, r: 16, alpha: 0.95, color });
+      shakeTime = 0.24;
+    }
+
+    function sendUnits(from, to) {
+      if (!from || !to || from.id === to.id) return;
+      const sendCount = Math.floor(from.units * 0.5);
+      if (sendCount < 1) return;
+      from.units -= sendCount;
+      const s = getTowerScreenPos(from);
+      const e = getTowerScreenPos(to);
+      const speed = Math.max(170, W * 0.26);
+      pulses.push({
+        owner: from.owner,
+        count: sendCount,
+        toId: to.id,
+        sx: from.x,
+        sy: from.y,
+        tx: to.x,
+        ty: to.y,
+        t: 0,
+        duration: Math.max(0.25, Math.hypot(e.x - s.x, e.y - s.y) / speed)
+      });
+    }
+
+    // Hostile AI: expands to neutral nodes and pressures weak player towers
+    function runAI() {
+      const eTowers = towers.filter(t => t.owner === "enemy" && t.units >= 12);
+      if (!eTowers.length) return;
+      eTowers.sort((a, b) => b.units - a.units);
+      const src = eTowers[0];
+      const targets = towers.filter(t => t.owner !== "enemy");
+      if (!targets.length) return;
+
+      let best = null;
+      let bestScore = -9999;
+      for (const tgt of targets) {
+        const d = Math.hypot(tgt.x - src.x, tgt.y - src.y);
+        const score = (src.units * 0.5 - tgt.units) + (tgt.owner === "neutral" ? 8 : 12) - d * 28;
+        if (score > bestScore) {
+          bestScore = score;
+          best = tgt;
+        }
+      }
+      if (best && (bestScore > -6 || src.units >= src.max * 0.75)) {
+        sendUnits(src, best);
+      }
+    }
+
+    function drawHexPath(cx, cy, r, angle = -Math.PI / 6) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i + angle;
+        const hx = cx + Math.cos(a) * r;
+        const hy = cy + Math.sin(a) * r;
+        i === 0 ? ctx.moveTo(hx, hy) : ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+    }
+
+    // Multi-layered armored hexagonal command tower
+    function drawArmoredTower(t, isSel) {
+      const pos = getTowerScreenPos(t);
+      const pal = COLORS[t.owner];
+      const r = t.r;
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+
+      // Rotating outer dashed reticle ring
+      ctx.strokeStyle = isSel ? pal.main : pal.glow;
+      ctx.lineWidth = isSel ? 2 : 1;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + (isSel ? 12 : 8), t.rot, t.rot + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Outer armored hex chassis
+      ctx.shadowBlur = isSel ? 26 : 14;
+      ctx.shadowColor = pal.main;
+      drawHexPath(0, 0, r);
+      ctx.fillStyle = "#141814";
+      ctx.fill();
+      ctx.lineWidth = isSel ? 3.5 : 2.2;
+      ctx.strokeStyle = pal.main;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 6 corner armor struts, glowing conduits, and turret rivets
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const x1 = Math.cos(a) * (r * 0.42);
+        const y1 = Math.sin(a) * (r * 0.42);
+        const x2 = Math.cos(a) * (r * 0.96);
+        const y2 = Math.sin(a) * (r * 0.96);
+
+        ctx.strokeStyle = "#2b332b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.main;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = "#1d241d";
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (r * 0.88), Math.sin(a) * (r * 0.88), 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Inner recessed hex ring
+      drawHexPath(0, 0, r * 0.72, Math.PI / 6);
+      ctx.fillStyle = "#0a0d0a";
+      ctx.fill();
+      ctx.strokeStyle = "#2c382c";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Capacity arc gauge
+      const pct = Math.min(1, t.units / t.max);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+      ctx.strokeStyle = pal.main;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Glowing pulsing energy core
+      const pulseR = r * (0.40 + Math.sin(corePulse + t.id) * 0.03);
+      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, pulseR);
+      grad.addColorStop(0, pal.core);
+      grad.addColorStop(0.55, pal.main);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = t.owner === "neutral" ? 0.35 : 0.75;
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Crisp unit count readout
+      ctx.fillStyle = "#050705";
+      ctx.font = `900 ${Math.round(r * 0.44)}px monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(Math.floor(t.units), 0, 1);
+
+      ctx.restore();
+    }
+
+    function update(dt) {
+      if (paused || gameOver) return;
+
+      radarAngle += dt * 0.9;
+      corePulse += dt * 3.5;
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+      let pTotal = 0, eTotal = 0, pCount = 0, eCount = 0;
+      for (const t of towers) {
+        t.rot += dt * (t.owner === "neutral" ? 0.15 : 0.45);
+        if (t.owner !== "neutral") t.units = Math.min(t.max, t.units + t.rate * dt);
+        if (t.owner === "player") { pTotal += Math.floor(t.units); pCount++; }
+        if (t.owner === "enemy") { eTotal += Math.floor(t.units); eCount++; }
+      }
+
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const p = pulses[i];
+        p.t += dt / p.duration;
+        if (p.t >= 1) {
+          const target = towers.find(t => t.id === p.toId);
+          if (target) {
+            if (target.owner === p.owner) {
+              target.units = Math.min(target.max + 20, target.units + p.count);
+            } else {
+              target.units -= p.count;
+              if (target.units < 0) {
+                target.owner = p.owner;
+                target.units = Math.abs(target.units);
+                burst(target.x, target.y, COLORS[p.owner].main);
+              }
+            }
+          }
+          pulses.splice(i, 1);
+        }
+      }
+
+      for (const p of pulses) {
+        if (p.owner === "player") { pTotal += p.count; pCount++; }
+        if (p.owner === "enemy") { eTotal += p.count; eCount++; }
+      }
+
+      for (let i = rings.length - 1; i >= 0; i--) {
+        rings[i].r += 140 * dt;
+        rings[i].alpha -= 2.0 * dt;
+        if (rings[i].alpha <= 0) rings.splice(i, 1);
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      aiTimer -= dt;
+      if (aiTimer <= 0) {
+        runAI();
+        aiTimer = Math.max(1.2, 2.4 - levelIdx * 0.25);
+      }
+
+      playerUnitsEl.textContent = pTotal;
+      enemyUnitsEl.textContent = eTotal;
+
+      if (eCount === 0) {
+        gameOver = true;
+        overlay.classList.add("show", "win");
+        if (levelIdx + 1 < LEVELS.length) {
+          ovTitle.textContent = "SECTOR SECURED";
+          ovSub.textContent = `Operation 0${levelIdx + 1} complete.`;
+          ovBtn.textContent = "NEXT OP";
+          ovBtn.onclick = () => loadLevel(levelIdx + 1);
+        } else {
+          ovTitle.textContent = "TOTAL CONTROL";
+          ovSub.textContent = "All sectors captured.";
+          ovBtn.textContent = "RESTART";
+          ovBtn.onclick = () => loadLevel(0);
+        }
+      } else if (pCount === 0) {
+        gameOver = true;
+        overlay.classList.add("show", "lose");
+        ovTitle.textContent = "SIGNAL LOST";
+        ovSub.textContent = "Command nodes overrun.";
+        ovBtn.textContent = "RETRY OP";
+        ovBtn.onclick = () => loadLevel(levelIdx);
+      }
+    }
+
+    function draw() {
+      ctx.save();
+      if (shakeTime > 0) {
+        const mag = shakeTime * 22;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      ctx.clearRect(-20, -20, W + 40, H + 40);
+
+      // Concentric radar rings + rotating radar sweep line
+      const cx = W / 2;
+      const cy = H / 2;
+      const maxR = Math.hypot(W, H) * 0.55;
+      ctx.strokeStyle = "rgba(132, 148, 128, 0.08)";
+      ctx.lineWidth = 1;
+      for (let r = 80; r < maxR; r += 90) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(radarAngle) * maxR, cy + Math.sin(radarAngle) * maxR);
+      ctx.strokeStyle = "rgba(255, 184, 0, 0.14)";
+      ctx.l
